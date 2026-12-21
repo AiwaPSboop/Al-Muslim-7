@@ -142,36 +142,8 @@
   const bc = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('nt-sync') : null;
   // same-origin opener: never use '*' (an opaque origin, e.g. a sandbox-inherited window, can only be addressed with '*')
   const msgOrigin = () => (location.origin && location.origin !== 'null') ? location.origin : '*';
-  /* cookie bridge: a tab opened from a copied link has no opener, and its storage is separate from the
-     app panel inside free4talk.com, so a SameSite=None cookie carries the heartbeat and the mute toggle */
-  const CK_PATH = new URL('.', location.href).pathname;
-  function setCk(name, obj, maxAge) {
-    try { document.cookie = `${name}=${encodeURIComponent(JSON.stringify(obj))}; Path=${CK_PATH}; Max-Age=${maxAge}; SameSite=None; Secure`; } catch {}
-  }
-  function getCk(name) {
-    try {
-      const hit = document.cookie.split('; ').find((x) => x.startsWith(name + '='));
-      return hit ? JSON.parse(decodeURIComponent(hit.slice(name.length + 1))) : null;
-    } catch { return null; }
-  }
-  let notifySeq = 0, lastAppV = 0;
-  function cookieOut(msg) {
-    if (!st || !st.src) return;
-    if (msg.type === 'bye') { setCk('nt_tab', {}, 0); return; }
-    if (msg.type === 'notify') notifySeq++;
-    if (msg.type === 'hb' || msg.type === 'notify') {
-      setCk('nt_tab', { src: st.src, t: Date.now(), u: isUnlocked() ? 1 : 0, n: st.notify ? 1 : 0, ns: notifySeq }, 40);
-    }
-  }
-  function pollApp() {      // city / times / alert switch changes made in the panel
-    const c = getCk('nt_app');
-    if (!c || !st || !st.src || c.src !== st.src || !(c.v > lastAppV)) return;
-    lastAppV = c.v;
-    onMsg(c);
-  }
   function send(msg) {
     if (st && st.src) msg = Object.assign({ src: st.src }, msg);
-    cookieOut(msg);
     try { if (bc) bc.postMessage(msg); } catch {}
     try { if (window.opener && !window.opener.closed) window.opener.postMessage(msg, msgOrigin()); } catch {}
   }
@@ -523,7 +495,7 @@
 
   /* ---------- ticker: a Worker is not throttled like page timers ---------- */
   let ticks = 0;
-  function tick() { ticks++; pollApp(); check(); if (ticks % 2 === 0) send({ type: 'hb', u: isUnlocked() }); }
+  function tick() { ticks++; check(); if (ticks % 2 === 0) send({ type: 'hb', u: isUnlocked() }); }
   try {
     const url = URL.createObjectURL(new Blob(['setInterval(function(){postMessage(1)},1000)'], { type: 'text/javascript' }));
     const w = new Worker(url);

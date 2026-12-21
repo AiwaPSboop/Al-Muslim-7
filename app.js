@@ -189,7 +189,7 @@
       method:'حساب کا طریقہ', asr:'عصر', hanafi:'حنفی', shafi:'شافعی / جمہور',
       country:'ملک', other:'کوئی اور شہر تلاش کریں…', otherCountry:'دیگر',
       searchPh:'شہر کا نام لکھیں', searching:'تلاش ہو رہی ہے…', noResults:'کوئی نتیجہ نہیں ملا', searchFail:'تلاش نہیں ہو سکی۔ انٹرنیٹ چیک کریں۔',
-      alert:'نماز کے وقت الرٹ', alarmTitle:'نماز الارم', alarmSub:'اپنا الارم الگ براؤزر ٹیب میں چلتا رکھیں۔', openAlarmTab:'الارم ٹیب کھولیں', alarmReady:'الارم تیار ہے', alarmNotOpen:'الارم ٹیب ابھی کھلا نہیں', alarmLocked:'الارم ٹیب مل گیا۔ اس کے اندر ایک بار کلک کریں تاکہ آواز چل سکے۔', alarmUnknown:'یہاں سے چیک نہیں ہو سکتا (براؤزر پرائیویسی)۔ اگر الارم ٹیب میں Sound ready لکھا ہے تو الارم تیار ہے۔', loading:'اوقات لوڈ ہو رہے ہیں…', error:'اوقات لوڈ نہیں ہو سکے', retry:'دوبارہ کوشش کریں',
+      alert:'نماز کے وقت الرٹ', alarmTitle:'نماز الارم', alarmSub:'اپنا الارم الگ براؤزر ٹیب میں چلتا رکھیں۔', openAlarmTab:'الارم ٹیب کھولیں', alarmReady:'الارم تیار ہے', alarmNotOpen:'الارم ٹیب ابھی کھلا نہیں', loading:'اوقات لوڈ ہو رہے ہیں…', error:'اوقات لوڈ نہیں ہو سکے', retry:'دوبارہ کوشش کریں',
       time:'کا وقت ہو گیا ہے', locFail:'لوکیشن نہیں ملی۔ فہرست سے شہر چنیں۔', myCity:'میری لوکیشن', lang:'EN',
       cached:'محفوظ شدہ اوقات', hijriSuffix:'ھ',
       sound:'آواز 1 (نماز کے وقت)', alarm2:'دوسرا الارم', delay:'نماز کے کتنے منٹ بعد', url2:'دوسرے الارم کا لنک', after:'منٹ بعد الارم', sAdhan:'اذان', sBeep:'گھنٹی', sOff:'خاموش', testAdhan:'اذان ٹیسٹ', testAlarm:'الارم ٹیسٹ', stop:'روکیں',
@@ -206,7 +206,7 @@
       time:'time has come', locFail:'Could not get your location. Pick a city from the list.', myCity:'My location', lang:'اردو',
       cached:'Saved times', hijriSuffix:' AH',
       sound:'Sound 1 (at prayer time)', alarm2:'Second alarm', delay:'Minutes after prayer time', url2:'Link for second alarm', after:'min after: alarm', sAdhan:'Adhan', sBeep:'Bell', sOff:'Off', testAdhan:'Test adhan', testAlarm:'Test alarm', stop:'Stop',
-      url:'Link for sound 1 (optional)', playing:'Playing… tap Stop to end it', alarmTitle:'Prayer Alarm', alarmSub:'Keep your alarm running in a separate browser tab.', openAlarmTab:'Open Alarm Tab', alarmReady:'Alarm ready', alarmNotOpen:'Alarm tab not open yet', alarmLocked:'Alarm tab found. Click once inside it to enable sound.', alarmUnknown:'Can\'t check from here (browser privacy). If the alarm tab says Sound ready, you\'re set.', popOpen:'Alarm tab is open. Click once inside it to enable sound, then come back to Free4Talk.', popBlocked:'The browser blocked the new tab. Copy this link into a new tab and keep that tab open:', popLinkLabel:'Alarm window link', noFile:'Audio file not found, played the bell instead. Put adhan.mp3 and alarm.mp3 in the sounds folder.',
+      url:'Link for sound 1 (optional)', playing:'Playing… tap Stop to end it', alarmTitle:'Prayer Alarm', alarmSub:'Keep your alarm running in a separate browser tab.', openAlarmTab:'Open Alarm Tab', alarmReady:'Alarm ready', alarmNotOpen:'Alarm tab not open yet', popOpen:'Alarm tab is open. Click once inside it to enable sound, then come back to Free4Talk.', popBlocked:'The browser blocked the new tab. Copy this link into a new tab and keep that tab open:', popLinkLabel:'Alarm window link', noFile:'Audio file not found, played the bell instead. Put adhan.mp3 and alarm.mp3 in the sounds folder.',
       soundBlocked:'Sound is blocked by the browser. Tap anywhere in this app once to enable it.'
     }
   };
@@ -397,10 +397,7 @@
     $('#alarmTime').textContent = fmt(c.sec);
     $('#alarmNext').textContent = T().names[next];
     const ready = popoutAlive();
-    const tabSeen = lastHb > 0 && Date.now() - lastHb < 15000;
-    $('#alarmState').textContent = ready ? T().alarmReady
-      : tabSeen ? T().alarmLocked
-      : (ckOk === false ? T().alarmUnknown : T().alarmNotOpen);
+    $('#alarmState').textContent = ready ? T().alarmReady : T().alarmNotOpen;
     $('#alarmState').classList.toggle('ok', ready);
 
     document.querySelectorAll('#list li').forEach((li) => {
@@ -561,50 +558,13 @@
   /* ---------- pop-out alarm window (keeps ringing when this panel is hidden) ---------- */
   const POP_NAME = 'nt_alarm';
   // unique id of THIS app instance: the alarm tab only listens to the app that opened it (other open copies can't overwrite its city)
-  const PID = (() => {
-    let id = store.get('nt:pid', null);
-    if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('nt:pid', id); }
-    return id;
-  })();
+  const PID = Math.random().toString(36).slice(2) + Date.now().toString(36);
   let popup = null, lastHb = 0, popUnlocked = false;
   const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('nt-sync') : null;
   // the pop-out only counts as "alive" if it is running AND its sound is unlocked, so a locked pop-out can never silence the alarm
   const popoutAlive = () => Date.now() - lastHb < 15000 && popUnlocked;
   // same-origin popup: never use '*' (an opaque origin, e.g. a sandboxed frame, can only be addressed with '*')
   const msgOrigin = () => (location.origin && location.origin !== 'null') ? location.origin : '*';
-
-  /* ---------- cookie bridge ----------
-     The panel runs inside free4talk.com, the alarm tab runs on its own. Browsers give them SEPARATE
-     localStorage/BroadcastChannel, and a tab opened from a copied link has no opener. A SameSite=None
-     cookie on this site is visible to both, so it carries the heartbeat and the mute toggle. */
-  const CK_PATH = new URL('.', location.href).pathname;
-  function setCk(name, obj, maxAge) {
-    try { document.cookie = `${name}=${encodeURIComponent(JSON.stringify(obj))}; Path=${CK_PATH}; Max-Age=${maxAge}; SameSite=None; Secure`; } catch {}
-  }
-  function getCk(name) {
-    try {
-      const hit = document.cookie.split('; ').find((x) => x.startsWith(name + '='));
-      return hit ? JSON.parse(decodeURIComponent(hit.slice(name.length + 1))) : null;
-    } catch { return null; }
-  }
-  function cookiesWork() {
-    setCk('nt_ck', { ok: 1 }, 60);
-    const c = getCk('nt_ck');
-    return !!(c && c.ok);
-  }
-  let ckOk = null, seenTab = false, lastNs = null;
-  function pollTabCookie() {
-    if (ckOk === null) ckOk = cookiesWork();
-    const c = getCk('nt_tab');
-    if (!c || c.src !== PID) {                              // tab closed (cookie removed) or it belongs to another copy
-      if (seenTab) { seenTab = false; lastHb = 0; }
-      return;
-    }
-    seenTab = true;
-    if (Date.now() - c.t < 15000) onSync({ type: 'hb', src: c.src, u: !!c.u });
-    if (lastNs === null) lastNs = c.ns;
-    else if (c.ns !== lastNs) { lastNs = c.ns; onSync({ type: 'notify', src: c.src, value: !!c.n }); }
-  }
 
   const firedMem = new Set(); // works even when localStorage is blocked (embedded/partitioned iframes)
   function claim(key) { // each alarm rings once, even across reloads
@@ -646,7 +606,6 @@
     if (!msg || (msg.type === 'state' && !msg.place)) return;
     try { if (bc) bc.postMessage(msg); } catch {}
     try { if (popup && !popup.closed) popup.postMessage(msg, msgOrigin()); } catch {}
-    if (msg.type === 'state') setCk('nt_app', Object.assign({ v: Date.now() }, msg), 86400);
   }
   function onSync(m) {
     if (!m || typeof m !== 'object') return;
@@ -861,8 +820,6 @@
     started = true;
     load();
     setInterval(tick, 1000);
-    setInterval(pollTabCookie, 1000);
-    pollTabCookie();
   }
 
   /* ---------- start ---------- */
