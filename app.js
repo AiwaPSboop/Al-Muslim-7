@@ -1,4 +1,4 @@
-/* Namaz Timings: times from the free Aladhan API (https://aladhan.com/prayer-times-api) */
+/* As Salah App: times from the free Aladhan API (https://aladhan.com/prayer-times-api) */
 (() => {
   'use strict';
 
@@ -189,10 +189,10 @@
       method:'حساب کا طریقہ', asr:'عصر', hanafi:'حنفی', shafi:'شافعی / جمہور',
       country:'ملک', other:'کوئی اور شہر تلاش کریں…', otherCountry:'دیگر',
       searchPh:'شہر کا نام لکھیں', searching:'تلاش ہو رہی ہے…', noResults:'کوئی نتیجہ نہیں ملا', searchFail:'تلاش نہیں ہو سکی۔ انٹرنیٹ چیک کریں۔',
-      alert:'نماز کے وقت الرٹ', alarmTitle:'نماز الارم', alarmSub:'اپنا الارم الگ براؤزر ٹیب میں چلتا رکھیں۔', openAlarmTab:'الارم ٹیب کھولیں', alarmReady:'الارم تیار ہے', alarmNotOpen:'الارم ٹیب ابھی کھلا نہیں', loading:'اوقات لوڈ ہو رہے ہیں…', error:'اوقات لوڈ نہیں ہو سکے', retry:'دوبارہ کوشش کریں',
+      alert:'نماز کے وقت الرٹ', loading:'اوقات لوڈ ہو رہے ہیں…', error:'اوقات لوڈ نہیں ہو سکے', retry:'دوبارہ کوشش کریں',
       time:'کا وقت ہو گیا ہے', locFail:'لوکیشن نہیں ملی۔ فہرست سے شہر چنیں۔', myCity:'میری لوکیشن', lang:'EN',
       cached:'محفوظ شدہ اوقات', hijriSuffix:'ھ',
-      sound:'آواز 1 (نماز کے وقت)', alarm2:'دوسرا الارم', delay:'نماز کے کتنے منٹ بعد', url2:'دوسرے الارم کا لنک', after:'منٹ بعد الارم', sAdhan:'اذان', sBeep:'گھنٹی', sOff:'خاموش', testAdhan:'اذان ٹیسٹ', testAlarm:'الارم ٹیسٹ', stop:'روکیں',
+      sound:'آواز 1 (نماز کے وقت)', alarm2:'دوسرا الارم', delay:'نماز کے کتنے منٹ بعد', url2:'دوسرے الارم کا لنک', after:'منٹ بعد الارم', sAdhan:'اذان', sBeep:'گھنٹی', sOff:'خاموش', testAdhan:'اذان ٹیسٹ', testAlarm:'الارم ٹیسٹ', stopAdhan:'اذان روکیں', stopAlarm:'الارم روکیں', stop:'روکیں',
       url:'آواز 1 کا لنک (اختیاری)', noFile:'آڈیو فائل نہیں ملی، گھنٹی بجائی گئی۔ sounds فولڈر میں adhan.mp3 اور alarm.mp3 رکھیں۔',
       soundBlocked:'براؤزر نے آواز روک دی ہے۔ اسے چالو کرنے کے لیے ایپ میں ایک بار کہیں ٹیپ کریں۔'
     },
@@ -205,8 +205,8 @@
       alert:'Alert at prayer time', loading:'Loading prayer times…', error:'Could not load prayer times', retry:'Try again',
       time:'time has come', locFail:'Could not get your location. Pick a city from the list.', myCity:'My location', lang:'اردو',
       cached:'Saved times', hijriSuffix:' AH',
-      sound:'Sound 1 (at prayer time)', alarm2:'Second alarm', delay:'Minutes after prayer time', url2:'Link for second alarm', after:'min after: alarm', sAdhan:'Adhan', sBeep:'Bell', sOff:'Off', testAdhan:'Test adhan', testAlarm:'Test alarm', stop:'Stop',
-      url:'Link for sound 1 (optional)', playing:'Playing… tap Stop to end it', alarmTitle:'Prayer Alarm', alarmSub:'Keep your alarm running in a separate browser tab.', openAlarmTab:'Open Alarm Tab', alarmReady:'Alarm ready', alarmNotOpen:'Alarm tab not open yet', popOpen:'Alarm tab is open. Click once inside it to enable sound, then come back to Free4Talk.', popBlocked:'The browser blocked the new tab. Copy this link into a new tab and keep that tab open:', popLinkLabel:'Alarm window link', noFile:'Audio file not found, played the bell instead. Put adhan.mp3 and alarm.mp3 in the sounds folder.',
+      sound:'Sound 1 (at prayer time)', alarm2:'Second alarm', delay:'Minutes after prayer time', url2:'Link for second alarm', after:'min after: alarm', sAdhan:'Adhan', sBeep:'Bell', sOff:'Off', testAdhan:'Test adhan', testAlarm:'Test alarm', stopAdhan:'Stop Adhan', stopAlarm:'Stop Alarm', stop:'Stop',
+      url:'Link for sound 1 (optional)', playing:'Playing…', noFile:'Audio file not found, played the bell instead. Put adhan.mp3 and alarm.mp3 in the sounds folder.',
       soundBlocked:'Sound is blocked by the browser. Tap anywhere in this app once to enable it.'
     }
   };
@@ -218,16 +218,17 @@
   };
 
   const S = Object.assign(
-    { lang:'ur', country:'PK', cityId:'Faisalabad', method:1, school:1, notify:true, custom:null },
+    { lang:'ur', country:'PK', cityId:'Faisalabad', method:1, school:1, alerts:false, alertsSince:0, custom:null },
     store.get('nt:settings', {})
   );
   S.lang = 'en'; // English only
-  const save = () => { store.set('nt:settings', S); try { sendToPop(popState()); } catch {} };
+  delete S.notify; // old setting defaulted to ON; `alerts` starts OFF for everyone
+  const save = () => store.set('nt:settings', S);
 
   const T = () => TEXT[S.lang];
   const T2 = () => TEXT[S.lang === 'ur' ? 'en' : 'ur'];
 
-  let place = null, today = null, tomorrow = null, loadedYmd = null, prevSec = null, usedCache = false;
+  let place = null, today = null, tomorrow = null, loadedYmd = null, usedCache = false, retryTimer = null;
   let audioCtx = null, master = null, toastTimer = null;
   let displayMode = 'NORMAL'; // Free4Talk DISPLAY_MODE: NORMAL | MINIMIZED (MINIMIZED => all audio muted)
   const isMinimized = () => displayMode === 'MINIMIZED';
@@ -280,7 +281,7 @@
     try {
       const oldest = addDay(clock(Intl.DateTimeFormat().resolvedOptions().timeZone).ymd, -2);
       Object.keys(localStorage).forEach((k) => {
-        if (k.startsWith('nt:') && k !== 'nt:settings' && k !== 'nt:fired' && k.split(':').pop() < oldest) localStorage.removeItem(k);
+        if (k.startsWith('nt:') && k !== 'nt:settings' && k !== 'nt:fired' && k !== 'nt:pending' && k !== 'nt:place' && k.split(':').pop() < oldest) localStorage.removeItem(k);
       });
     } catch {}
   }
@@ -293,28 +294,46 @@
     return list.find((c) => c.id === S.cityId) || list[0];
   }
 
+  // Alerts belong to one city: when it changes, drop the old city's reminder and sound.
+  function resetOnPlaceChange() {
+    const key = `${place.lat},${place.lng}`;
+    if (store.get('nt:place', key) !== key) {
+      pending = []; savePending(); missed = null;
+      stopSound(); $('#toast').hidden = true; // old city's sound and message, including tests
+      if (S.alerts) { S.alertsSince = Date.now(); save(); }
+    }
+    store.set('nt:place', key);
+  }
+
+  let loadId = 0; // only the newest city/method request may set the times
   async function load() {
+    const mine = ++loadId;
     place = currentPlace();
-    today = tomorrow = null; prevSec = null;
+    resetOnPlaceChange();
+    today = tomorrow = null;
+    clearTimeout(retryTimer);
     setStatus('loading');
     try {
       const tz = place.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
       let ymd = clock(tz).ymd;
       let data = await fetchDay(place, ymd);
+      if (mine !== loadId) return;
       if (data.tz && data.tz !== place.tz) { // the API knows the real timezone
         place.tz = data.tz;
         if (S.cityId === 'custom') save();
         const real = clock(place.tz).ymd;
         if (real !== ymd) { ymd = real; data = await fetchDay(place, ymd); }
+        if (mine !== loadId) return;
       }
       today = data; loadedYmd = ymd;
       renderList(); renderDates(); setStatus(usedCache ? 'cached' : 'ok');
       tick();
-      sendToPop(popState());
-      fetchDay(place, addDay(ymd, 1)).then((d) => { tomorrow = d; sendToPop(popState()); }).catch(() => {});
+      fetchDay(place, addDay(ymd, 1)).then((d) => { if (mine === loadId) tomorrow = d; }).catch(() => {});
     } catch (e) {
+      if (mine !== loadId) return;
       console.error(e);
       setStatus('error');
+      retryTimer = setTimeout(load, 60000);
     }
   }
 
@@ -366,20 +385,10 @@
 
   /* ---------- per-second update ---------- */
   function tick() {
-    if (!today || !place) return;
+    if (!today || !place) { checkAlerts(null); return; }
     const c = clock(place.tz);
+    checkAlerts(c.ymd === loadedYmd ? c : null);
     if (c.ymd !== loadedYmd) { load(); return; }
-
-    // prayer time reached -> alert (wall-clock lateness, so a throttled tab still rings within the grace window)
-    if (prevSec !== null) {
-      PRAYERS.forEach((n) => {
-        const late = c.sec - today.times[n];
-        const late2 = late - ALARM2_DELAY_MIN * 60;
-        if (late >= 0 && late <= ALARM_GRACE_SEC) announce(n);
-        if (late2 >= 0 && late2 <= ALARM_GRACE_SEC) announce2(n);
-      });
-    }
-    prevSec = c.sec;
 
     let next = PRAYERS.find((n) => today.times[n] > c.sec);
     let nextT, isTomorrow = false;
@@ -394,12 +403,6 @@
     $('#nextLabel').textContent = T().next;
     $('#nextName').textContent = T().names[next] + (isTomorrow ? ` (${T().tomorrow})` : '');
     $('#nextAt').textContent = `${T().at} ${fmt(nextT)}`;
-    $('#alarmTime').textContent = fmt(c.sec);
-    $('#alarmNext').textContent = T().names[next];
-    const ready = popoutAlive();
-    $('#alarmState').textContent = ready ? T().alarmReady : T().alarmNotOpen;
-    $('#alarmState').classList.toggle('ok', ready);
-
     document.querySelectorAll('#list li').forEach((li) => {
       const n = li.dataset.n, t = today.times[n];
       li.classList.toggle('done', c.sec >= t);
@@ -423,108 +426,100 @@
     document.title = `${T().names[next]} ${hms(left)}`;
   }
 
-  /* ---------- alerts ---------- */
-  const player = new Audio();
-  player.preload = 'none';
-  let playing = false, attempt = 0;
+  /* ---------- audio: at most one sound at a time ---------- */
+  const players = { adhan: new Audio('sounds/adhan.mp3'), alarm: new Audio('sounds/alarm.mp3') };
+  Object.values(players).forEach((p) => { p.preload = 'auto'; });
+  let fajrSrc = 'sounds/adhan.mp3'; // sounds/adhan-fajr.mp3 is used instead if that optional file exists
+  fetch('sounds/adhan-fajr.mp3', { method: 'HEAD' }).then((r) => { if (r.ok) fajrSrc = 'sounds/adhan-fajr.mp3'; }).catch(() => {});
 
-  function setPlaying(v) {
-    playing = v;
-    $('#toastStop').hidden = !v;
-  }
-  function sources(name) {
-    const list = [];
-    if (name === 'Fajr') list.push('sounds/adhan-fajr.mp3');
-    list.push('sounds/adhan.mp3');
-    return list;
-  }
-  function sources2() {
-    const list = [];
-    list.push('sounds/alarm.mp3');
-    return list;
-  }
-  // tries each source in turn; calls onFail if none can play
-  function playAdhan(name, onFail) { playList(sources(name), onFail); }
-  function playList(list, onFail) {
-    stopSound();
-    player.muted = isMinimized();
-    setPlaying(true); // optimistic, so a quick second tap stops it; reset if nothing plays
-    const tryNext = () => {
-      const id = ++attempt;
-      const src = list.shift();
-      if (!src) { setPlaying(false); if (onFail) onFail('missing'); return; }
-      player.onerror = () => { if (id === attempt) tryNext(); };
-      player.onended = () => { if (id === attempt) { setPlaying(false); $('#toast').hidden = true; } };
-      player.src = src;
-      player.currentTime = 0;
-      const p = player.play();
-      if (p && p.then) {
-        p.then(() => { if (id === attempt) setPlaying(true); })
-         .catch((err) => {
-           if (id !== attempt) return;
-           if (err && err.name === 'NotAllowedError') { setPlaying(false); if (onFail) onFail('blocked'); }
-           else tryNext();
-         });
-      }
-    };
-    tryNext();
-  }
-  // Autoplay unlock: on the first real gesture, play the (muted) alarm file once so the browser
-  // marks this <audio> element as user-approved (Safari needs this; Chrome just needs the click).
-  let primed = false;
-  function primeAudio() {
-    if (primed || playing) return;
-    primed = true;
-    const id = attempt;
-    const finish = () => {
-      if (id === attempt && !playing) { try { player.pause(); player.currentTime = 0; } catch {} }
-      player.muted = isMinimized();
-    };
-    try {
-      player.muted = true;
-      player.src = 'sounds/alarm.mp3';
-      const p = player.play();
-      if (p && p.then) p.then(finish, () => { primed = false; player.muted = isMinimized(); });
-      else finish();
-    } catch { primed = false; player.muted = isMinimized(); }
+  // If the sounds folder was not uploaded, use the mp3 lying next to index.html.
+  let adhanSrc = 'sounds/adhan.mp3';
+  const exists = (url) => fetch(url, { method: 'HEAD' }).then((r) => r.ok);
+  ['adhan', 'alarm'].forEach((kind) => {
+    const file = `${kind}.mp3`;
+    exists(`sounds/${file}`).then((ok) => ok || exists(file).then((found) => {
+      if (!found) return;
+      if (kind === 'adhan') { if (fajrSrc === adhanSrc) fajrSrc = file; adhanSrc = file; }
+      players[kind].src = file;
+    })).catch(() => {});
+  });
+
+  let current = null; // { kind: 'adhan' | 'alarm', auto: boolean }
+  let missed = null;  // automatic sound the browser blocked: played on the next tap
+
+  function renderButtons() {
+    const on = (k) => !!current && current.kind === k;
+    $('#testSound').textContent = on('adhan') ? T().stopAdhan : T().testAdhan;
+    $('#testSound2').textContent = on('alarm') ? T().stopAlarm : T().testAlarm;
+    $('#testSound').classList.toggle('playing', on('adhan'));
+    $('#testSound2').classList.toggle('playing', on('alarm'));
+    $('#toastStop').hidden = !current;
+    if (current) $('#toastStop').textContent = current.kind === 'adhan' ? T().stopAdhan : T().stopAlarm;
   }
   function stopSound() {
-    attempt++;
-    player.onerror = null; player.onended = null;
-    try { player.pause(); player.currentTime = 0; } catch {}
-    setPlaying(false);
+    current = null;
+    Object.values(players).forEach((p) => {
+      p.onended = p.onerror = null;
+      p.pause();
+      try { p.currentTime = 0; } catch {}
+    });
+    renderButtons();
+  }
+  // Called directly from the click, so the browser allows playback. State changes at once (not after loading).
+  function playSound(kind, { auto = false, name = '', msg = '' } = {}) {
+    stopSound();
+    const p = players[kind];
+    const mine = current = { kind, auto };
+    renderButtons();
+    if (auto) showToast(msg); // every automatic sound shows its Stop button
+    if (kind === 'adhan') {
+      const src = name === 'Fajr' ? fajrSrc : adhanSrc;
+      if (p.getAttribute('src') !== src) p.src = src;
+    }
+    if (p.error) p.load(); // an earlier network failure: try again
+    p.muted = isMinimized();
+    const fail = (err) => {
+      if (current !== mine) return; // already stopped or replaced
+      stopSound();
+      const blocked = err && err.name === 'NotAllowedError';
+      if (!blocked) beep();
+      if (blocked) {
+        unlocked[kind] = false; renderHint();
+        if (auto) missed = { kind, name, msg, until: Date.now() + ALARM_GRACE_SEC * 1000 };
+      }
+      const text = blocked ? T().soundBlocked : `${T().noFile} [${p.currentSrc || p.src}]`; // shows which address failed
+      showToast(msg ? `${msg} · ${text}` : text);
+    };
+    p.onended = () => { if (current === mine) { stopSound(); $('#toast').hidden = true; } };
+    p.onerror = () => fail();
+    const started = p.play();
+    if (started) started.then(() => { unlocked[kind] = true; renderHint(); }, fail);
+  }
+  // Browsers need one tap before a page may play sound on its own: play each file muted during that tap.
+  const unlocked = { adhan: false, alarm: false };
+  function unlockAudio() {
+    if (!S.alerts) return;
+    try { getCtx(); } catch {}
+    if (missed) {
+      const m = missed; missed = null;
+      if (Date.now() <= m.until) { $('#toast').hidden = true; playSound(m.kind, { auto: true, name: m.name, msg: m.msg }); }
+    }
+    Object.entries(players).forEach(([kind, p]) => {
+      if (unlocked[kind] || (current && current.kind === kind)) return;
+      p.muted = true;
+      const started = p.play();
+      if (!started) return;
+      started.then(() => {
+        unlocked[kind] = true;
+        if (!current || current.kind !== kind) { p.pause(); p.currentTime = 0; p.muted = isMinimized(); }
+        renderHint();
+      }, () => {});
+    });
+  }
+  function renderHint() {
+    $('#soundHint').hidden = !S.alerts || (unlocked.adhan && unlocked.alarm);
   }
 
-  function announce(name) {
-    if (popoutAlive()) return; // the pop-out window rings instead
-    if (!claim(`${loadedYmd}:${name}:1`)) return;
-    const msg = `${T().names[name]} ${T().time}`;
-    showToast(msg);
-    if (!S.notify) return;
-    playAdhan(name, (r) => onPlayFail(r, msg));
-    try {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('Namaz Timings', { body: msg });
-      }
-    } catch {}
-  }
-  function announce2(name) {
-    if (popoutAlive()) return;
-    if (!claim(`${loadedYmd}:${name}:2`)) return;
-    const msg = `${T().names[name]}: ${ALARM2_DELAY_MIN} ${T().after}`;
-    showToast(msg);
-    if (!S.notify) return;
-    playList(sources2(), (r) => onPlayFail(r, msg));
-    try {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('Namaz Timings', { body: msg });
-      }
-    } catch {}
-  }
-  function onPlayFail(reason, msg) {
-    beep();
-    if (reason === 'blocked') showToast(msg ? `${msg} · ${T().soundBlocked}` : T().soundBlocked);
-  }
   function getCtx() {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -552,118 +547,88 @@
     $('#toastText').textContent = text;
     $('#toast').hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { if (!playing) $('#toast').hidden = true; }, 30000);
+    toastTimer = setTimeout(() => { if (!current) $('#toast').hidden = true; }, 30000);
   }
 
-  /* ---------- pop-out alarm window (keeps ringing when this panel is hidden) ---------- */
-  const POP_NAME = 'nt_alarm';
-  // unique id of THIS app instance: the alarm tab only listens to the app that opened it (other open copies can't overwrite its city)
-  const PID = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  let popup = null, lastHb = 0, popUnlocked = false;
-  const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('nt-sync') : null;
-  // the pop-out only counts as "alive" if it is running AND its sound is unlocked, so a locked pop-out can never silence the alarm
-  const popoutAlive = () => Date.now() - lastHb < 15000 && popUnlocked;
-  // same-origin popup: never use '*' (an opaque origin, e.g. a sandboxed frame, can only be addressed with '*')
-  const msgOrigin = () => (location.origin && location.origin !== 'null') ? location.origin : '*';
 
-  const firedMem = new Set(); // works even when localStorage is blocked (embedded/partitioned iframes)
-  function claim(key) { // each alarm rings once, even across reloads
+  /* ---------- prayer alerts: adhan at prayer time, reminder 10 minutes later ---------- */
+  const firedMem = new Set();
+  function claim(key) { // each alert happens once, even across reloads and a second open copy
     if (firedMem.has(key)) return false;
     firedMem.add(key);
-    try {
-      const f = store.get('nt:fired', {});
-      if (f[key]) return false;
-      f[key] = Date.now();
-      const cut = Date.now() - 2 * 864e5;
-      Object.keys(f).forEach((k) => { if (f[k] < cut) delete f[k]; });
-      store.set('nt:fired', f);
-    } catch {}
+    const f = store.get('nt:fired', {});
+    if (f[key]) return false;
+    f[key] = Date.now();
+    Object.keys(f).forEach((k) => { if (f[k] < Date.now() - 2 * 864e5) delete f[k]; });
+    store.set('nt:fired', f);
     return true;
   }
+  // Reminders waiting to ring are stored as timestamps (no setTimeout), so they survive a reload
+  // and switching alerts off removes them all.
+  let pending = store.get('nt:pending', []);
+  const savePending = () => store.set('nt:pending', pending);
 
-  function placeLabel() {
-    if (S.cityId === 'custom' && S.custom) return S.custom.label || T().myCity;
-    const c = countryObj();
-    const city = place && c ? c.cities.find((x) => x.id === place.id) : null;
-    return city ? `${city.en}, ${c.en}` : (place && place.en) || 'My location';
-  }
-  function placeParts() {
-    if (S.cityId === 'custom' && S.custom) return { country: '', city: S.custom.label || T().myCity };
-    const c = countryObj();
-    const city = place && c ? c.cities.find((x) => x.id === place.id) : null;
-    return { country: c ? c.en : '', city: city ? city.en : ((place && place.en) || '') };
-  }
-  function popState() {
-    const pp = placeParts();
-    return {
-      type: 'state', src: PID,
-      place: place ? { label: placeLabel(), country: pp.country, city: pp.city, lat: place.lat, lng: place.lng, tz: place.tz } : null,
-      method: S.method, school: S.school, notify: S.notify, delay: ALARM2_DELAY_MIN,
-      ymd: loadedYmd, today: today ? today.times : null, tomorrow: tomorrow ? tomorrow.times : null
-    };
-  }
-  function sendToPop(msg) {
-    if (!msg || (msg.type === 'state' && !msg.place)) return;
-    try { if (bc) bc.postMessage(msg); } catch {}
-    try { if (popup && !popup.closed) popup.postMessage(msg, msgOrigin()); } catch {}
-  }
-  function onSync(m) {
-    if (!m || typeof m !== 'object') return;
-    if (m.src && m.src !== PID) return;                  // message meant for another copy of the app
-    if (m.type === 'hb') { lastHb = Date.now(); popUnlocked = !!m.u; }
-    else if (m.type === 'bye') lastHb = 0;
-    else if (m.type === 'hello') sendToPop(popState());
-    else if (m.type === 'notify') {
-      S.notify = !!m.value; $('#notify').checked = S.notify; store.set('nt:settings', S);
+  function checkAlerts(c) {
+    if (!S.alerts) return;
+    const now = Date.now();
+
+    if (!place) return;
+    const here = pending.filter((r) => r.id.endsWith(`:${place.lat},${place.lng}`)); // never ring another city's reminder
+    if (here.length !== pending.length) { pending = here; savePending(); }
+
+    const due = pending.filter((r) => now >= r.due);
+    if (due.length) {
+      pending = pending.filter((r) => now < r.due);
+      savePending();
+      due.forEach((r) => {
+        if (now - r.due > ALARM_GRACE_SEC * 1000 || !claim(`${r.id}:2`)) return; // too old, or already rung
+        const msg = `${T().names[r.name]}: ${ALARM2_DELAY_MIN} ${T().after}`;
+        showToast(msg);
+        playSound('alarm', { auto: true, msg });
+      });
     }
-  }
-  function adoptPopup(src) { // after this panel reloads we lose the window handle; recover it from the pop-out's own messages
-    try {
-      if ((!popup || popup.closed) && src && src.name === POP_NAME) { popup = src; sendToPop(popState()); }
-    } catch {}
-  }
-  window.addEventListener('message', (e) => {
-    if (e.origin !== location.origin) return;            // Free4Talk (other origin) is handled separately below
-    if (e.source === window.parent || e.source === window) return;
-    adoptPopup(e.source);
-    onSync(e.data);
-  });
-  if (bc) bc.onmessage = (e) => onSync(e.data);
 
-  function popUrl() {
-    const st = popState();
-    const q = new URLSearchParams({
-      lat: st.place ? st.place.lat : '', lng: st.place ? st.place.lng : '', tz: st.place && st.place.tz ? st.place.tz : '',
-      label: st.place ? st.place.label : '', cn: st.place ? st.place.country : '', ct: st.place ? st.place.city : '', src: PID, m: S.method, s: S.school, n: S.notify ? 1 : 0, d: ALARM2_DELAY_MIN
+    if (!c || !today) return;
+    PRAYERS.forEach((n) => {
+      const late = c.sec - today.times[n];
+      if (late < 0 || late > ALARM_GRACE_SEC) return;
+      const at = now - late * 1000;
+      if (at < S.alertsSince - 1000) return; // prayer time passed before alerts were switched on
+      const id = `${loadedYmd}:${n}:${place.lat},${place.lng}`;
+      if (!claim(`${id}:1`)) return;
+      pending.push({ id, name: n, due: at + ALARM2_DELAY_MIN * 60 * 1000 });
+      savePending();
+      const msg = `${T().names[n]} ${T().time}`;
+      showToast(msg);
+      playSound('adhan', { auto: true, name: n, msg });
     });
-    if (st.ymd) q.set('ymd', st.ymd);
-    if (st.today) q.set('t', ORDER.map((k) => st.today[k]).join(','));
-    if (st.tomorrow) q.set('u', ORDER.map((k) => st.tomorrow[k]).join(','));
-    return new URL('alarm.html', location.href).href + '?' + q.toString();
   }
-  function showPopBlocked(note, url) {
-    popup = null;
-    note.hidden = false;
-    note.style.color = '#f0a58f';
-    note.textContent = T().popBlocked + ' ';
-    const box = document.createElement('input');
-    box.type = 'text'; box.readOnly = true; box.value = url;
-    box.setAttribute('aria-label', T().popLinkLabel);
-    box.style.cssText = 'display:block;width:100%;margin-top:6px;padding:7px 10px;font-size:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)';
-    box.addEventListener('focus', () => box.select());
-    note.appendChild(box);
+
+  function setAlerts(on) {
+    S.alerts = on;
+    S.alertsSince = on ? Date.now() : 0;
+    store.set('nt:settings', S);
+    $('#notify').checked = on;
+    if (!on) {
+      pending = []; savePending();
+      missed = null;
+      if (current && current.auto) { stopSound(); $('#toast').hidden = true; }
+    }
+    renderHint();
   }
-  function openPopout() {
-    const note = $('#popNote');
-    const url = popUrl();
-    let win = null;
-    try { win = window.open(url, POP_NAME); } catch {}   // normal tab (no popup window); same name reuses the open alarm tab
-    if (!win) { showPopBlocked(note, url); return; }
-    popup = win; lastHb = 0; popUnlocked = false;
-    note.hidden = false; note.style.color = ''; note.textContent = T().popOpen;
-    try { win.focus(); } catch {}
-    setTimeout(() => sendToPop(popState()), 800);
-  }
+  window.addEventListener('storage', (e) => { // another open copy changed the switch or the reminders
+    if (e.key === 'nt:pending') pending = store.get('nt:pending', []);
+    if (e.key !== 'nt:settings') return;
+    const other = store.get('nt:settings', {});
+    const spot = (x) => JSON.stringify([x.country, x.cityId, x.method, x.school, x.custom && [x.custom.lat, x.custom.lng]]);
+    if (other.cityId && spot(other) !== spot(S)) { // another copy changed the city: follow it
+      ['country', 'cityId', 'method', 'school', 'custom', 'alertsSince'].forEach((k) => { S[k] = other[k]; });
+      stopSound(); $('#toast').hidden = true; missed = null;
+      pending = store.get('nt:pending', []);
+      fillCountries(); fillCities(); syncMethodUI(); load();
+    }
+    if (!!other.alerts !== S.alerts) setAlerts(!!other.alerts);
+  });
 
   /* ---------- UI wiring ---------- */
   const esc = (t) => String(t).replace(/[&<>"']/g, (m) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
@@ -678,7 +643,7 @@
     if (!METHODS[S.method]) $('#method').insertAdjacentHTML('afterbegin', `<option value="${S.method}">${S.method}</option>`);
     $('#method').value = String(S.method);
     fillCountries(); fillCities();
-    renderList(); renderDates(); tick();
+    renderList(); renderDates(); renderButtons(); tick();
   }
 
   function fillCountries() {
@@ -769,24 +734,26 @@
   });
   $('#method').addEventListener('change', (e) => { S.method = +e.target.value; save(); load(); });
   $('#school').addEventListener('change', (e) => { S.school = +e.target.value; save(); load(); });
-  $('#notify').addEventListener('change', async (e) => {
-    S.notify = e.target.checked; save();
-    if (S.notify) {
-      try { getCtx(); } catch {} // a click now lets the browser play sound later
-      primeAudio();
-      try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch {}
-    }
+  $('#notify').addEventListener('change', (e) => {
+    setAlerts(e.target.checked);
+    if (!S.alerts) return;
+    unlockAudio();
   });
-  $('#keepAlarm').addEventListener('click', openPopout);
-  $('#toastClose').addEventListener('click', () => { stopSound(); $('#toast').hidden = true; });
-  $('#toastStop').addEventListener('click', () => { stopSound(); $('#toast').hidden = true; });
-  function toggleTest(list) {
-    if (playing) { stopSound(); $('#toast').hidden = true; return; } // second click stops it
-    showToast(T().playing);
-    playList(list, (r) => { beep(); showToast(r === 'blocked' ? T().soundBlocked : T().noFile); });
+  const dismiss = () => { stopSound(); $('#toast').hidden = true; };
+  $('#noteMore').addEventListener('click', () => {
+    const open = !$('#noteText').classList.toggle('clip');
+    $('#noteMore').textContent = open ? 'less' : 'more';
+    $('#noteMore').setAttribute('aria-expanded', String(open));
+  });
+  $('#toastClose').addEventListener('click', dismiss);
+  $('#toastStop').addEventListener('click', dismiss);
+  function toggleTest(kind) {
+    if (current && current.kind === kind) { dismiss(); return; }
+    $('#toast').hidden = true;
+    playSound(kind);
   }
-  $('#testSound').addEventListener('click', () => toggleTest(sources('Dhuhr')));
-  $('#testSound2').addEventListener('click', () => toggleTest(sources2()));
+  $('#testSound').addEventListener('click', () => toggleTest('adhan'));
+  $('#testSound2').addEventListener('click', () => toggleTest('alarm'));
 
   /* ---------- Free4Talk External App protocol ---------- */
   // Spec: Integration-Protocol.md. Validate sender + origin, send READY once, start after the parent's READY.
@@ -798,7 +765,7 @@
   function applyDisplayMode(mode) {
     if (mode !== 'NORMAL' && mode !== 'MINIMIZED') return;
     displayMode = mode;
-    player.muted = isMinimized();                       // MINIMIZED => mute ALL audio output (spec)
+    Object.values(players).forEach((p) => { p.muted = isMinimized(); }); // MINIMIZED => mute ALL audio (spec)
     if (master) master.gain.value = isMinimized() ? 0 : 1;
   }
 
@@ -808,39 +775,293 @@
     const m = event.data;
     if (!m || typeof m !== 'object') return;
     switch (m.cmd) {
-      case 'ME': f4t.me = m.data || null; break;
-      case 'PARTICIPANT_LIST': f4t.participants = Array.isArray(m.data) ? m.data : []; break;
+      case 'ME': f4t.me = m.data || null; onRoster(); break;
+      case 'PARTICIPANT_LIST': f4t.participants = Array.isArray(m.data) ? m.data : []; onRoster(); break;
       case 'DISPLAY_MODE': applyDisplayMode(m.data); break;
-      case 'READY': startApp(); break;                  // final message of the initial sequence
+      case 'MESSAGE': onQuranMsg(m.from, m.data); break;
+      case 'READY': startApp(); helloOwner(); break;                  // final message of the initial sequence
     }
   });
+
+  /* ---------- Group Quran Recitation ---------- */
+  // Set to your deployed quran-proxy.js URL. The API secret stays on the proxy, never here.
+  const QURAN_PROXY = '';
+  // The room OWNER holds the session; guests send requests, the owner broadcasts snapshots. No Quran text is ever sent.
+  const Q = { s: null, end: 0, beat: 0, chapters: [], cache: new Map(), surah: 1, ayah: 1, translator: '', shown: '' };
+  const myId = () => f4t.me && f4t.me.id;
+  const isOwner = () => !!f4t.me && f4t.me.role === 'OWNER';
+  const ownerId = () => (isOwner() ? myId() : (f4t.participants.find((p) => p.role === 'OWNER') || {}).id);
+  const reader = () => Q.s && Q.s.queue[Q.s.turn];
+  const canSteer = () => !Q.s || reader() === myId() || isOwner();
+  const post = (to, data) => { if (embedded && to) window.parent.postMessage({ cmd: 'MESSAGE', protocol: 'TCP', to, data: { app: 'asq', ...data } }, F4T_ORIGIN); };
+  const remain = () => Q.s.running ? Math.max(0, Q.end - Date.now()) : Q.s.dur * 1000;
+  const spent = (id) => (Q.s.used[id] || 0) + (Q.s.running && id === reader() ? Q.s.dur * 1000 - remain() : 0);
+  const mmss = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const snapshot = () => Q.s && { ...Q.s, left: remain() };
+  function bank() { if (Q.s.running) { Q.s.used[reader()] = spent(reader()); Q.s.running = false; } }
+  let actx = null;
+  function timeUp() {
+    $('#qAlert').hidden = false;
+    if (!actx || isMinimized()) return; // MINIMIZED => silent (Free4Talk rule)
+    for (let i = 0; i < 6; i++) {
+      const o = actx.createOscillator(), g = actx.createGain(), at = actx.currentTime + i * 0.4;
+      o.type = 'square'; o.frequency.value = 880; g.gain.value = 0.15;
+      o.connect(g).connect(actx.destination); o.start(at); o.stop(at + 0.22);
+    }
+    setTimeout(() => {
+      if (isMinimized() || !window.speechSynthesis) return;
+      const say = new SpeechSynthesisUtterance('Time over'); say.lang = 'en-US';
+      speechSynthesis.cancel(); speechSynthesis.speak(say);
+    }, 2500);
+  }
+  document.addEventListener('click', () => { // browsers allow sound only after a tap; no permission prompt
+    try { actx = actx || new AudioContext(); actx.resume(); } catch {}
+  });
+  function broadcast() {
+    Q.beat = Date.now();
+    post(f4t.participants.map((p) => p.id).filter((id) => id !== myId()).join('|'), { t: 'STATE', s: snapshot() });
+  }
+  function newTurn(i) { const s = Q.s; s.turn = i % s.queue.length; s.n += 1; s.running = false; } // waits for Start
+  function apply(from, a, v) { // owner only
+    const s = Q.s;
+    if (a === 'start' && !s && [180, 240, 300].includes(v.dur) && v.surah >= 1 && v.surah <= 114) {
+      const queue = [from, ...f4t.participants.map((p) => p.id).filter((id) => id !== from)];
+      Q.s = { surah: v.surah, ayah: 1, dur: v.dur, queue, turn: 0, n: 0, running: true, used: {}, gone: [], up: 0 };
+      Q.end = Date.now() + v.dur * 1000;
+    } else if (!s) return;
+    else if (a === 'join' && !s.queue.includes(from)) { s.queue.push(from); s.gone = s.gone.filter((id) => id !== from); }
+    else if (a === 'begin' && (from === reader() || from === ownerId()) && v.n === s.n && !s.running) { s.running = true; Q.end = Date.now() + s.dur * 1000; }
+    else if (a === 'leave') { s.gone.push(from); drop((id) => id !== from); }
+    else if (a === 'next' && (from === reader() || from === ownerId()) && v.n === s.n) { bank(); newTurn(s.turn + 1); }
+    else if (a === 'go' && (from === reader() || from === ownerId())) {
+      const c = Q.chapters[v.surah - 1];
+      if (c && v.ayah >= 1 && v.ayah <= c.verses_count) { s.surah = v.surah; s.ayah = v.ayah; }
+    }
+    broadcast(); renderQuran();
+  }
+  function drop(keep) {
+    const s = Q.s, was = reader();
+    const before = s.queue.slice(0, s.turn).filter(keep).length;
+    if (!keep(was)) bank();
+    s.queue = s.queue.filter(keep);
+    if (!s.queue.length) Q.s = null;
+    else if (!keep(was)) newTurn(before);
+    else s.turn = before;
+  }
+  function act(a, v = {}) {
+    if (!f4t.me) return;
+    if (isOwner()) apply(myId(), a, v); else post(ownerId(), { t: 'REQ', a, v });
+  }
+  function onQuranMsg(from, d) {
+    if (!d || d.app !== 'asq' || !f4t.participants.some((p) => p.id === from)) return;
+    if (isOwner()) {
+      if (d.t === 'HELLO') post(from, { t: 'STATE', s: snapshot() });
+      if (d.t === 'REQ') apply(from, d.a, d.v || {});
+    } else if (d.t === 'STATE' && from === ownerId()) {
+      const rang = Q.s && d.s && d.s.up > Q.s.up;
+      Q.s = d.s; if (d.s) Q.end = Date.now() + d.s.left;
+      if (rang) timeUp();
+      renderQuran();
+    }
+  }
+  function onRoster() {
+    if (isOwner() && Q.s) { // also covers a guest being promoted to OWNER: it continues from its last snapshot
+      drop((id) => id === myId() || f4t.participants.some((p) => p.id === id));
+      if (Q.s) f4t.participants.forEach(({ id }) => { if (!Q.s.queue.includes(id) && !Q.s.gone.includes(id)) Q.s.queue.push(id); });
+      broadcast();
+    } else if (!ownerId()) Q.s = null;
+    renderQuran();
+  }
+  const helloOwner = () => { if (!isOwner()) post(ownerId(), { t: 'HELLO' }); };
+  function qTick() {
+    const s = Q.s;
+    if (!s) return;
+    if (isOwner()) {
+      if (s.running && Date.now() >= Q.end) { bank(); s.up += 1; newTurn(s.turn + 1); timeUp(); broadcast(); renderQuran(); return; }
+      if (Date.now() - Q.beat > 5000) broadcast();
+    }
+    $('#qTime').textContent = mmss(remain() + 999);
+    labelPeople();
+    $('#qTotal').textContent = `Total recitation time: ${mmss(Object.keys({ ...s.used, [reader()]: 1 }).reduce((n, id) => n + spent(id), 0))}`;
+  }
+
+  async function qGet(path) {
+    // Without a proxy, use Quran.com's public v4 endpoint (no key needed).
+    const url = QURAN_PROXY ? QURAN_PROXY.replace(/\/$/, '') + path : 'https://api.quran.com/api/v4' + path
+      .replace(/^\/translations$/, '/resources/translations')
+      .replace(/^\/verses\/(\d+)\?/, '/verses/by_chapter/$1?fields=text_uthmani&translations=20&per_page=50&');
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`Quran API error ${r.status}`);
+    return r.json();
+  }
+  async function loadChapters() {
+    if (Q.chapters.length) return;
+    const { chapters } = await qGet('/chapters');
+    if (chapters.length !== 114 || chapters.some((c, i) => c.id !== i + 1) || chapters.reduce((n, c) => n + c.verses_count, 0) !== 6236) throw new Error('Surah list is incomplete.');
+    const { translations } = await qGet('/translations');
+    Q.translator = (translations.find((t) => t.id === 20) || {}).name;
+    if (!Q.translator) throw new Error('Translation details are unavailable.');
+    Q.chapters = chapters;
+    $('#qSurah').replaceChildren(...chapters.map((c) => new Option(`${c.id}. ${c.name_simple} — ${c.name_arabic}`, c.id)));
+    $('#qCredit').textContent = `Arabic (Uthmani) and English translation: ${Q.translator}, via Quran Foundation (Quran.com).`;
+  }
+  async function loadSurah(n) {
+    if (Q.cache.has(n)) return Q.cache.get(n);
+    const all = [];
+    for (let page = 1; page; ) {
+      const d = await qGet(`/verses/${n}?page=${page}`);
+      all.push(...d.verses); page = d.pagination.next_page;
+    }
+    if (all.length !== Q.chapters[n - 1].verses_count || all.some((v, i) => v.verse_key !== `${n}:${i + 1}` || !v.text_uthmani || !v.translations?.[0]?.text)) throw new Error('This Surah did not load completely.');
+    Q.cache.set(n, all);
+    return all;
+  }
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const plain = (html) => { const d = new DOMParser().parseFromString(html, 'text/html'); d.querySelectorAll('sup').forEach((x) => x.remove()); return d.body.textContent; };
+  async function renderText() {
+    const s = Q.s, n = s ? s.surah : Q.surah, a = s ? s.ayah : Q.ayah, box = $('#qText');
+    const key = `${n}:${a}`;
+    try {
+      if (!Q.cache.has(n)) { box.textContent = 'Loading…'; Q.shown = ''; }
+      await loadChapters();
+      const verses = await loadSurah(n);
+      const basmala = Q.chapters[n - 1].bismillah_pre ? (await loadSurah(1))[0].text_uthmani : '';
+      if (n !== (Q.s ? Q.s.surah : Q.surah)) return; // selection changed while loading
+      if (box.dataset.n !== String(n) || !Q.shown) {
+        box.replaceChildren(...(basmala ? [el('p', 'ar basmala', basmala)] : []), ...verses.map((v, i) => {
+          const row = el('div', 'ayah'); row.dataset.a = i + 1;
+          const ar = el('p', 'ar', v.text_uthmani); ar.lang = 'ar'; ar.dir = 'rtl';
+          row.append(el('small', '', v.verse_key), ar, el('p', 'en', plain(v.translations[0].text)));
+          row.onclick = () => goTo(n, i + 1);
+          return row;
+        }));
+        box.dataset.n = n;
+      }
+      $('#qSurah').value = n;
+      box.querySelectorAll('.ayah').forEach((r) => r.classList.toggle('now', Number(r.dataset.a) === a));
+      if (Q.shown !== key && (Q.s || Q.shown)) box.querySelector(`[data-a="${a}"]`)?.scrollIntoView({ block: 'nearest' });
+      Q.shown = key;
+    } catch (e) {
+      Q.shown = ''; box.dataset.n = '';
+      const b = el('button', 'chip', 'Retry'); b.onclick = renderText;
+      box.replaceChildren(el('p', '', e.message), b);
+    }
+  }
+  function goTo(surah, ayah) {
+    if (!canSteer() || !Q.chapters[surah - 1] || ayah < 1 || ayah > Q.chapters[surah - 1].verses_count) return;
+    if (Q.s) act('go', { surah, ayah }); else { Q.surah = surah; Q.ayah = ayah; renderText(); }
+  }
+  function renderQuran() {
+    const s = Q.s, joined = !!s && s.queue.includes(myId());
+    $('#qStart').hidden = $('#qDur').hidden = !!s;
+    $('#qStart').disabled = !ownerId();
+    $('#qJoin').hidden = !s || joined;
+    $('#qLeave').hidden = !joined;
+    $('#qNext').hidden = !s || !(reader() === myId() || isOwner());
+    $('#qBegin').hidden = $('#qNext').hidden || s.running;
+    $('#qTotal').hidden = !s;
+    $('#qTimer').hidden = !s;
+    $('#qSurah').disabled = !canSteer();
+    $('#qInfo').textContent = !embedded && !s ? 'Solo mode. Open inside a Free4Talk room to recite together.' : !ownerId() ? 'Waiting for the room host…' : s ? (reader() === myId() ? (s.running ? 'Your turn: reciting' : 'Your turn: press Start') : s.running ? 'Another participant is reciting' : 'Waiting for the reader to press Start') : 'No active session.';
+    renderPeople();
+    qTick();
+    renderText();
+  }
+  // Names and avatars come from Free4Talk's own profile iframe; the app never reads or stores them.
+  function profile(type, id, style) {
+    const f = el('iframe', type);
+    f.src = `${F4T_ORIGIN}/external-app-client.html?${new URLSearchParams({ type, id, ...style })}`;
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    f.title = type === 'name' ? 'Participant name' : 'Participant avatar';
+    f.tabIndex = -1;
+    return f;
+  }
+  function person(id) {
+    const li = el('li');
+    li.dataset.id = id;
+    const who = el('div', 'who');
+    if (embedded && id !== 'local') {
+      li.append(profile('avatar', id, { width: '40px', height: '40px' }));
+      who.append(profile('name', id, { color: '#EFE6D0', fontFamily: 'sans-serif', fontSize: '15px', fontWeight: '600', lineHeight: '22px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }));
+    } else who.append(el('b', '', 'You'));
+    who.append(el('small'));
+    li.append(who);
+    return li;
+  }
+  function renderPeople() {
+    const queue = Q.s ? Q.s.queue : [];
+    const ids = [...queue, ...f4t.participants.map((p) => p.id).filter((id) => !queue.includes(id))];
+    const list = $('#qQueue');
+    [...list.children].forEach((li) => { if (!ids.includes(li.dataset.id)) li.remove(); });
+    ids.forEach((id, i) => { // untouched rows stay in place, so their frames don't reload
+      if (list.children[i]?.dataset.id === id) return;
+      const old = [...list.children].find((li) => li.dataset.id === id);
+      list.insertBefore(old || person(id), list.children[i] || null);
+    });
+    [...list.children].forEach((li) => li.classList.toggle('now', !!Q.s && li.dataset.id === reader()));
+    labelPeople();
+  }
+  function labelPeople() {
+    const s = Q.s;
+    [...$('#qQueue').children].forEach((li) => {
+      const id = li.dataset.id, i = s ? s.queue.indexOf(id) : -1;
+      const role = !s ? 'In the room' : i < 0 ? 'Listening' : i === s.turn ? (s.running ? 'Reading now' : 'Ready to read') : i === (s.turn + 1) % s.queue.length ? 'Next' : 'Waiting';
+      li.querySelector('small').textContent = `${role}${id === myId() ? ' (you)' : ''}${i < 0 ? '' : ` — ${mmss(spent(id))}`}`;
+    });
+  }
+  if (!embedded) { f4t.me = { id: 'local', role: 'OWNER' }; f4t.participants = [f4t.me]; } // solo: only you
+  const panel = (id, open) => {
+    $(`#${id}`).hidden = !open;
+    $(open ? `#${id}Close` : `#${id}Open`).focus({ preventScroll: true });
+  };
+  ['prayer', 'alarm'].forEach((id) => {
+    $(`#${id}Open`).onclick = () => panel(id, true);
+    $(`#${id}Close`).onclick = () => panel(id, false);
+  });
+  $('#alarm').onclick = (e) => { if (e.target.id === 'alarm') panel('alarm', false); };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') ['prayer', 'alarm'].forEach((id) => { if (!$(`#${id}`).hidden) panel(id, false); });
+  });
+  $('#qStart').onclick = () => act('start', { dur: Number($('#qDur').value), surah: Q.surah });
+  $('#qBegin').onclick = () => act('begin', { n: Q.s.n });
+  $('#qAlert').onclick = () => { $('#qAlert').hidden = true; };
+  $('#qJoin').onclick = () => act('join');
+  $('#qLeave').onclick = () => act('leave');
+  $('#qNext').onclick = () => act('next', { n: Q.s.n });
+  $('#qSurah').onchange = (e) => goTo(Number(e.target.value), 1);
+  $('#qLang').onchange = (e) => $('#quran').classList.toggle('arabic-only', e.target.value === 'ar');
 
   function startApp() {
     if (started) return;
     started = true;
     load();
-    setInterval(tick, 1000);
+    renderQuran(); // Group Quran is the home screen
+    // A worker timer is throttled much less than a page timer in background tabs.
+    try {
+      const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'])));
+      w.onmessage = () => { tick(); qTick(); };
+      w.onerror = () => { w.terminate(); setInterval(() => { tick(); qTick(); }, 1000); };
+    } catch { setInterval(() => { tick(); qTick(); }, 1000); }
   }
 
   /* ---------- start ---------- */
   $('#school').value = String(S.school);
-  $('#notify').checked = !!S.notify;
-  let asked = false;
-  function unlockAudio() { // first real gesture(s): unlock sound, ask for notification permission once
-    try { getCtx(); } catch {}
-    primeAudio();
-    if (!asked) {
-      asked = true;
-      try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch {}
-    }
-  }
-  ['click', 'keydown', 'touchend'].forEach((ev) => document.addEventListener(ev, unlockAudio, { passive: true }));
+  $('#notify').checked = !!S.alerts;
+  ['click', 'keydown', 'touchend'].forEach((ev) => document.addEventListener(ev, (e) => {
+    if (e.target.closest && e.target.closest('#testSound, #testSound2, #notify, .switch')) return; // they handle audio themselves
+    unlockAudio();
+  }, { passive: true }));
+  renderHint();
+  save();
   cleanOldCache();
   applyLang();                                          // static UI only; data loading waits for READY
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   if (embedded) {
     try { window.parent.postMessage({ cmd: 'READY' }, F4T_ORIGIN); } catch {}   // sent once, after the listener exists
-    setTimeout(startApp, 4000);                         // safety net only: if the parent never answers, still run
+    setTimeout(() => {                                  // safety net: the parent never answered
+      startApp();
+      if (!f4t.me && !f4t.participants.length) { f4t.me = { id: 'local', role: 'OWNER' }; f4t.participants = [f4t.me]; renderQuran(); }
+    }, 4000);
   } else {
     startApp();                                         // opened directly (not inside Free4Talk)
   }
