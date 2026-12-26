@@ -6,6 +6,7 @@ export default {
     const u = new URL(req.url), m = u.pathname.match(/^\/verses\/(\d{1,3})$/);
     const page = Number(u.searchParams.get('page')) || 1;
     const path = u.pathname === '/chapters' ? 'chapters' : u.pathname === '/translations' ? 'resources/translations'
+      : /^\/verses\/by_(page\/\d{1,3}|key\/\d{1,3}:\d{1,3})$/.test(u.pathname) ? u.pathname.slice(1) + u.search
       : m && +m[1] >= 1 && +m[1] <= 114 ? `verses/by_chapter/${+m[1]}?fields=text_uthmani&translations=20&per_page=50&page=${page}` : null;
     if (req.method !== 'GET' || !path) return new Response('{}', { status: 404, headers: cors });
     try {
